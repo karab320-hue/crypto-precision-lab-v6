@@ -37,6 +37,7 @@ def panel():
  now=int(time.time())
  for h in [15,5]:
   start=now//(h*60)*(h*60);remain=start+h*60-now;st.subheader(f'{h}-minute predictions');st.caption(f"Start ET: {pd.Timestamp(start,unit='s',tz='UTC').tz_convert('America/New_York'):%I:%M %p} • Remaining {remain//60}:{remain%60:02d}")
+  st.caption('UP / DOWN: model-estimated probabilities recorded at interval start; filters may still produce NO TRADE. Not guaranteed accuracy.')
   part=history[(history.horizon==h)&(history.start==start)]
   for coin in ['Coin']+COINS:
    cols=st.columns(7);cols[0].write('**'+coin+'**')
@@ -44,7 +45,12 @@ def panel():
     if coin=='Coin':col.write('**'+bot+'**');continue
     m=part[(part.coin==coin)&(part.bot==bot)]
     if m.empty:col.caption('Not recorded');continue
-    r=m.iloc[0];col.markdown({1:':green[**UP**]',-1:':red[**DOWN**]',0:'**NO TRADE**'}[r.signal]);col.caption(f'{max(r.p_up,1-r.p_up):.1%} model confidence' if pd.notna(r.p_up) else 'No score');col.caption(r.reason)
+    r=m.iloc[0];col.markdown({1:':green[**UP**]',-1:':red[**DOWN**]',0:'**NO TRADE**'}[r.signal])
+    if pd.notna(r.p_up):
+     up=float(r.p_up)
+     col.markdown(f':green[**UP {up:.1%}**]  \n:red[**DOWN {1-up:.1%}**]')
+    else:col.caption('UP / DOWN unavailable')
+    col.caption(r.reason)
  st.subheader('Forward accuracy'); settled=history[history.actual.notna()].copy();settled['active']=settled.signal!=0;settled['correct']=settled.active & ((settled.signal>0)==settled.actual);settled['side']=settled.signal.map({1:'UP',-1:'DOWN',0:'NO TRADE'});settled['hour ET']=pd.to_datetime(settled.start,unit='s',utc=True).dt.tz_convert('America/New_York').dt.hour;settled['confidence band']=pd.cut(np.maximum(settled.p_up,1-settled.p_up),[.49,.55,.60,.65,.70,1.01],right=False).astype(str)
  def summary(keys):
   a=settled.groupby(keys).agg(intervals=('signal','size'),signals=('active','sum'),correct=('correct','sum')).reset_index();a['accuracy %']=100*a.correct/a.signals.replace(0,np.nan);a['coverage %']=100*a.signals/a.intervals;return a
